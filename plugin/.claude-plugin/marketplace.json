@@ -1,0 +1,8 @@
+{
+  "name": "devengram-local",
+  "description": "devengram plugin, tested locally",
+  "owner": { "name": "Pietro Montaldo" },
+  "plugins": [
+    { "name": "devengram", "source": "./devengram", "description": "A developer's memory for a repo, served by the engram CLI" }
+  ]
+}

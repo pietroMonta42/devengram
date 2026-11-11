@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: remember-skips-oneoff
+tags: [remember]
+context:
+  scaffold_script: fixture.sh

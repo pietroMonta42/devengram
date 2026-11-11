@@ -1,0 +1,7 @@
+{
+  "name": "devengram",
+  "version": "0.1.0",
+  "description": "A developer's memory for a repo (routing, triage, rules, flows, code refs) as small Markdown pages, read and written through the engram CLI. Skills: recall, remember, engram-init. Requires `engram` on PATH.",
+  "author": { "name": "Pietro Montaldo" },
+  "keywords": ["memory", "wiki", "navigation", "triage"]
+}
