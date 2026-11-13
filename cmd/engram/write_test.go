@@ -398,3 +398,38 @@ func TestInitRefusesTheHomeFolder(t *testing.T) {
 		t.Error(".engram was created in the home folder")
 	}
 }
+
+func TestPreEditHookEndToEnd(t *testing.T) {
+	repo, _ := sandbox(t)
+	os.MkdirAll(filepath.Join(repo, ".engram", "svc"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".engram", "index.md"), []byte("# Hub\n\n| Repo folder | Wiki |\n|---|---|\n| `svc/` | [svc](./svc/index.md) |\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, ".engram", "svc", "playbook.md"), []byte("---\ntype: playbook\ntitle: P\n---\n\n| Rule | Why |\n|---|---|\n| Name booleans isX | bot |\n"), 0o644)
+	ev := func(file string) string {
+		b, _ := json.Marshal(map[string]any{"session_id": "eng-test-" + filepath.Base(repo), "cwd": repo, "tool_input": map[string]string{"file_path": file}})
+		return string(b)
+	}
+	run := func(file string) string {
+		out, err := capture(t, func() error { return cmdPreEdit(strings.NewReader(ev(file))) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	defer os.Remove(filepath.Join(os.TempDir(), "engram-hook-eng-test-"+filepath.Base(repo)+".seen"))
+	out := run(filepath.Join(repo, "svc", "api", "main.go"))
+	if !strings.Contains(out, `"hookEventName":"PreToolUse"`) || !strings.Contains(out, "Name booleans isX") {
+		t.Errorf("first edit: %q", out)
+	}
+	if out := run(filepath.Join(repo, "svc", "api", "main.go")); out != "" {
+		t.Errorf("repeat should be silent: %q", out)
+	}
+	if out := run(filepath.Join(repo, ".engram", "svc", "playbook.md")); out != "" {
+		t.Errorf("editing the memory itself should be silent: %q", out)
+	}
+	if out := run(filepath.Join(os.TempDir(), "elsewhere.go")); out != "" {
+		t.Errorf("a file outside the project should be silent: %q", out)
+	}
+	if out, err := capture(t, func() error { return cmdPreEdit(strings.NewReader("garbage")) }); out != "" || err != nil {
+		t.Errorf("garbage: %q %v", out, err)
+	}
+}

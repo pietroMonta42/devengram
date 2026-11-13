@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/pietro/devengram/internal/hook"
 	"github.com/pietro/devengram/internal/repo"
 	"github.com/pietro/devengram/internal/stats"
 	"github.com/pietro/devengram/internal/verify"
@@ -197,4 +200,50 @@ func cmdStats(args []string) error {
 		fmt.Println(l)
 	}
 	return nil
+}
+
+// cmdPreEdit is `engram hook pre-edit`, a PreToolUse hook on Edit/Write: before a file is edited it
+// hands the agent the rules of that file's area and any notes about the file (once per session).
+// It must never block or break a tool call, so every problem ends in silence.
+func cmdPreEdit(in io.Reader) error {
+	var ev struct {
+		SessionID string `json:"session_id"`
+		Cwd       string `json:"cwd"`
+		ToolInput struct {
+			FilePath string `json:"file_path"`
+		} `json:"tool_input"`
+	}
+	if json.NewDecoder(in).Decode(&ev) != nil || ev.ToolInput.FilePath == "" {
+		return nil
+	}
+	if ev.Cwd != "" {
+		_ = os.Chdir(ev.Cwd)
+	}
+	var c common
+	layers, info, err := c.layers()
+	if err != nil || len(layers) == 0 || info == nil {
+		return nil
+	}
+	file := ev.ToolInput.FilePath
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(info.Root, file)
+	}
+	rel := repoRel(info.Root, file)
+	if rel == filepath.ToSlash(file) && filepath.IsAbs(file) {
+		return nil // outside the project
+	}
+	for _, l := range layers {
+		if r, err := filepath.Rel(l.Dir, file); err == nil && !strings.HasPrefix(r, "..") {
+			return nil // editing the memory itself: the PostToolUse check covers that
+		}
+	}
+	text := hook.PreEdit(layers, rel, hook.NewFileSeen(ev.SessionID))
+	if text == "" {
+		return nil
+	}
+	stats.Record(stats.Path(info), "pre-edit", strings.Count(text, "\n- "), rel)
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"hookSpecificOutput": map[string]string{
+		"hookEventName":     "PreToolUse",
+		"additionalContext": text,
+	}})
 }

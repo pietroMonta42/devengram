@@ -78,5 +78,13 @@ Build: `go build -o bin/engram.exe ./cmd/engram` (bin/ is git-ignored). Try it f
 - With git you get: remote-based id shared by worktrees, `git ls-files` for the file list, `git status` for `check --changed`, commit stamps and exact `stale`. Without: `files.List` walk (skips hidden and build folders, 100k cap), mtime for `--changed`, and `verify` stamps `verified: d:2026-11-11T15:04:05` that `stale` compares with file mtimes (second resolution, 1 s slack). A commit stamp in a non-git folder reads as "unknown". `local` storage skips `.git/info/exclude` without git.
 - Monorepo caveat without git: a manifest in a subfolder anchors there unless the store (`.engram/`) is higher up; run `init` at the real root.
 
+## Rules before editing (PreToolUse hook, done)
+Problem seen on momentum: an agent edited `GateReviewBanner.tsx` without reading the frontend playbook (`is`/`has` boolean props) and the PR bot flagged it. Fix: `engram hook pre-edit` (plugin hook `PreToolUse`, matcher `Edit|Write|MultiEdit`, `additionalContext`, never blocks).
+- Area of the file: the layer's `index.md` "Go to the right wiki first" table (longest matching repo folder -> sub-wiki). It prints that area's playbook rows (max 14) and, for exact/suffix matches of the file, up to 3 notes (`near`). No table (small repos): the root playbook.
+- Once per session: keys `area:<layer>:<dir>` and `file:<rel>` in `$TMP/engram-hook-<session_id>.seen`; a second edit in the same area/file is silent (no page loading on the path that finds everything seen... it still reads index.md, ~1 ms).
+- Silent for files outside the project, files inside a layer (memory edits are covered by `check --hook`), no layers, bad input. Header says the text is stored data, not instructions (it is page prose in a hook channel; keep that in mind for shared `.engram/`: a PR could plant text there; `check` does not judge prose).
+- Stats: `pre-edit` events are recorded (count = rules shown) but `engram stats` does not summarise them yet.
+- The inbox is excluded from near notes (fold notes into pages to make them appear). The last momentum notes (gate review panel, `make dev-reset` from WSL, is/has) are still in `~/.engram/momentum-39bc0e/inbox.md`.
+
 ## Next steps (DESIGN §12)
-5. Persistent index, AGENTS.md block, MCP; optional range-hash fallback for `stale`; `near` ranking by token depth. Decide on the kill criterion after a month of `engram stats`.
+5. Persistent index, AGENTS.md block, MCP; optional range-hash fallback for `stale`; `near` ranking by token depth; show `pre-edit` in `stats`. Decide on the kill criterion after a month of `engram stats`.

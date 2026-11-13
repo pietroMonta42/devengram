@@ -12,7 +12,7 @@ Scope contract, one line before reading: `Scope: engram <command> only. Output: 
 | You have… | Run |
 |-----------|-----|
 | A symptom or a topic | `engram search <terms>` — hits are sections and table rows; pick **one** |
-| A file you are about to edit | `engram near <file>` — what the memory already knows about that path |
+| A file you are about to edit | The PreToolUse hook already shows the rules of that file's area and notes about it on the first edit (once per session). For more: `engram near <file>` |
 | A start and no direction | `engram read` — index.md plus the project overview |
 | A mapped sub-project | `engram read --area <dir>` — that sub-wiki's index |
 | A hit worth opening | `engram read <page>#<section>` — one section, not the page |

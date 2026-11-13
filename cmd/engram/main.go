@@ -21,6 +21,7 @@ const usage = `engram ` + version + ` — a developer's memory for a repo
 
   engram where                         the repo, its id and the layers found
   engram hook session-start            short context block for a SessionStart hook
+  engram hook pre-edit                 PreToolUse hook: rules of the file's area + notes about it, once per session
   engram search <terms> [flags]        BM25 over sections and table rows
   engram grep <regex> [flags]          regex over page lines
   engram read [<page>[#section]]       print one section or page; no argument = index.md + project overview (--area DIR = that sub-wiki's index)
@@ -55,7 +56,11 @@ func main() {
 			run(cmdHook())
 			return
 		}
-		fmt.Fprintln(os.Stderr, "usage: engram hook session-start")
+		if len(args) == 1 && args[0] == "pre-edit" {
+			run(cmdPreEdit(os.Stdin))
+			return
+		}
+		fmt.Fprintln(os.Stderr, "usage: engram hook session-start | pre-edit")
 		os.Exit(2)
 	case "search":
 		run(cmdSearch(args))
