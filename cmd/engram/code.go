@@ -206,8 +206,12 @@ func cmdStats(args []string) error {
 // hands the agent the rules of that file's area and any notes about the file (once per session).
 // It must never block or break a tool call, so every problem ends in silence.
 func cmdPreEdit(in io.Reader) error {
+	if v := os.Getenv("ENGRAM_PRE_EDIT"); v == "0" || v == "off" || v == "false" {
+		return nil
+	}
 	var ev struct {
 		SessionID string `json:"session_id"`
+		AgentID   string `json:"agent_id"` // set for a subagent's tool calls (own context, own "already shown")
 		Cwd       string `json:"cwd"`
 		ToolInput struct {
 			FilePath string `json:"file_path"`
@@ -237,7 +241,7 @@ func cmdPreEdit(in io.Reader) error {
 			return nil // editing the memory itself: the PostToolUse check covers that
 		}
 	}
-	text := hook.PreEdit(layers, rel, hook.NewFileSeen(ev.SessionID))
+	text := hook.PreEdit(layers, rel, hook.NewFileSeen(ev.SessionID, ev.AgentID))
 	if text == "" {
 		return nil
 	}

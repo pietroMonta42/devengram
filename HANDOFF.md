@@ -86,5 +86,11 @@ Problem seen on momentum: an agent edited `GateReviewBanner.tsx` without reading
 - Stats: `pre-edit` events are recorded (count = rules shown) but `engram stats` does not summarise them yet.
 - The inbox is excluded from near notes (fold notes into pages to make them appear). The last momentum notes (gate review panel, `make dev-reset` from WSL, is/has) are still in `~/.engram/momentum-39bc0e/inbox.md`.
 
+### Measured cost and the fixes that followed (2026-11-13)
+- Context, first edit of an area per session (momentum, chars/3.5 as a rough token count): frontend ~380 tokens (9 rules), orchestrator-api/shared-library ~320, orchestrator-worker ~590, dev ~690 (14, the cap), ci-cd ~220. A session touching 1-3 areas: ~400-1,500 tokens; all 7 areas ~3,200. Reading the playbook by hand costs about the same (frontend 1.6 KB, root 4 KB).
+- Time, process launched directly as Claude Code does (12 runs, median): `engram version` 28 ms, first edit in an area 43 ms, repeat 29 ms, file outside the project 28 ms. Claude Code's own hook handling is not included. (The ~160 ms seen earlier included a bash spawn.)
+- Fixes: (1) the session-start hook reads its JSON and, on `source` compact or clear, forgets what pre-edit showed for that session (all agents), so the rules come back after a compaction; resume keeps them. Stdin is read with a 150 ms cap so an open empty pipe cannot hang the start (36 ms median with real hook input). (2) A subagent's call (hook input `agent_id`, field name NOT verified against a real subagent run) has its own "already shown" file. (3) In a repo with an area table, a file in no mapped area is silent (the root playbook was ~640 tokens of noise for `docs/`); without a table (small repos) the root playbook is still shown. (4) `ENGRAM_PRE_EDIT=0` (or off/false) turns the hook off.
+- `.seen` files in `%TEMP%` are never cleaned (a few hundred bytes per session).
+
 ## Next steps (DESIGN §12)
 5. Persistent index, AGENTS.md block, MCP; optional range-hash fallback for `stale`; `near` ranking by token depth; show `pre-edit` in `stats`. Decide on the kill criterion after a month of `engram stats`.

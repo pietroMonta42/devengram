@@ -59,6 +59,17 @@ func AreaFor(indexMD, rel string) string {
 	return best
 }
 
+// HasAreaTable: the index maps repo folders to sub-wikis (a large repo).
+func HasAreaTable(indexMD string) bool {
+	for _, line := range strings.Split(strings.ReplaceAll(indexMD, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "|") && linkToIndex.MatchString(t) && strings.Contains(t, "/`") {
+			return true
+		}
+	}
+	return false
+}
+
 // Seen is the per-session memory of what was already shown (so a second edit in the same area is silent).
 type Seen interface {
 	Has(key string) bool
@@ -71,19 +82,32 @@ type FileSeen struct {
 	set  map[string]bool
 }
 
-// NewFileSeen loads the keys of a session (an unreadable file just means nothing was seen).
-func NewFileSeen(sessionID string) *FileSeen {
-	clean := strings.Map(func(r rune) rune {
+func safeID(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
 			return r
 		}
 		return -1
-	}, sessionID)
+	}, s)
+}
+
+// seenPrefix is the file-name prefix of every "already shown" file of a session (all its agents).
+func seenPrefix(sessionID string) string {
+	return filepath.Join(os.TempDir(), "engram-hook-"+safeID(sessionID))
+}
+
+// NewFileSeen loads the keys of a session (an unreadable file just means nothing was seen). A
+// subagent (agentID, when the hook input carries one) has its own context, so it gets its own file.
+func NewFileSeen(sessionID string, agentID ...string) *FileSeen {
 	s := &FileSeen{set: map[string]bool{}}
-	if clean == "" {
+	if safeID(sessionID) == "" {
 		return s // no session id: nothing is remembered, every edit prints (still bounded)
 	}
-	s.path = filepath.Join(os.TempDir(), "engram-hook-"+clean+".seen")
+	s.path = seenPrefix(sessionID)
+	if len(agentID) > 0 && safeID(agentID[0]) != "" {
+		s.path += "-" + safeID(agentID[0])
+	}
+	s.path += ".seen"
 	if b, err := os.ReadFile(s.path); err == nil {
 		for _, l := range strings.Split(string(b), "\n") {
 			if l != "" {
@@ -92,6 +116,18 @@ func NewFileSeen(sessionID string) *FileSeen {
 		}
 	}
 	return s
+}
+
+// Forget drops what a session was shown (all its agents). Called when the conversation is compacted
+// or cleared: the injected rules may be gone from the context, so they must be shown again.
+func Forget(sessionID string) {
+	if safeID(sessionID) == "" {
+		return
+	}
+	matches, _ := filepath.Glob(seenPrefix(sessionID) + "*.seen")
+	for _, m := range matches {
+		os.Remove(m)
+	}
 }
 
 func (s *FileSeen) Has(key string) bool { return s.set[key] }
@@ -122,6 +158,9 @@ func PreEdit(layers []store.Layer, rel string, seen Seen) string {
 			continue
 		}
 		dir := AreaFor(string(idx), rel)
+		if dir == "" && HasAreaTable(string(idx)) {
+			continue // the repo maps its areas and this file is in none: root rules would be noise
+		}
 		areas = append(areas, area{l, dir})
 	}
 	var out []string

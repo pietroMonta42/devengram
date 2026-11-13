@@ -4,11 +4,14 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/pietro/devengram/internal/hook"
 	"github.com/pietro/devengram/internal/repo"
 	"github.com/pietro/devengram/internal/stats"
 	"github.com/pietro/devengram/internal/store"
@@ -190,6 +193,7 @@ func cmdWhere(args []string) error {
 }
 
 func cmdHook() error {
+	forgetOnCompact(os.Stdin)
 	var c common
 	layers, info, err := c.layers()
 	if err != nil {
@@ -367,4 +371,32 @@ func startPages(area string) []string {
 		return []string{area + "/index"}
 	}
 	return []string{"index", "project-overview", "overview"}
+}
+
+// forgetOnCompact reads the SessionStart input (when there is one: a terminal gives none) and, if the
+// conversation was compacted or cleared, forgets which rules the pre-edit hook already showed.
+func forgetOnCompact(in *os.File) {
+	if st, err := in.Stat(); err != nil || st.Mode()&os.ModeCharDevice != 0 {
+		return
+	}
+	type input struct {
+		SessionID string `json:"session_id"`
+		Source    string `json:"source"`
+	}
+	// A hook's stdin holds its JSON at once; an open pipe with nothing in it (a mintty terminal, a
+	// wrapper script) must not hang the session start, so give up after a short wait.
+	got := make(chan input, 1)
+	go func() {
+		var ev input
+		if json.NewDecoder(in).Decode(&ev) == nil {
+			got <- ev
+		}
+	}()
+	select {
+	case ev := <-got:
+		if ev.Source == "compact" || ev.Source == "clear" {
+			hook.Forget(ev.SessionID)
+		}
+	case <-time.After(150 * time.Millisecond):
+	}
 }
