@@ -17,12 +17,34 @@ import (
 	"github.com/pietro/devengram/internal/wiki"
 )
 
+// resolveSymlinks returns an absolute path with symlinks resolved on the longest existing prefix.
+func resolveSymlinks(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return p
+	}
+	var tail []string
+	cur := abs
+	for {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := append([]string{r}, tail...)
+			return filepath.Join(parts...)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+	}
+}
+
 // repoRel turns a file argument (absolute, or relative to the current folder) into a path
 // relative to the repo root, with forward slashes. Outside the repo it is returned as typed.
 func repoRel(root, arg string) string {
-	abs, err := filepath.Abs(arg)
-	if root != "" && err == nil {
-		if rel, err := filepath.Rel(root, abs); err == nil && !strings.HasPrefix(rel, "..") {
+	abs := resolveSymlinks(arg)
+	if root != "" {
+		if rel, err := filepath.Rel(resolveSymlinks(root), abs); err == nil && !strings.HasPrefix(rel, "..") {
 			return filepath.ToSlash(rel)
 		}
 	}
@@ -237,7 +259,7 @@ func cmdPreEdit(in io.Reader) error {
 		return nil // outside the project
 	}
 	for _, l := range layers {
-		if r, err := filepath.Rel(l.Dir, file); err == nil && !strings.HasPrefix(r, "..") {
+		if r, err := filepath.Rel(resolveSymlinks(l.Dir), resolveSymlinks(file)); err == nil && !strings.HasPrefix(r, "..") {
 			return nil // editing the memory itself: the PostToolUse check covers that
 		}
 	}

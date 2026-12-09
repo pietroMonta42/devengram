@@ -213,9 +213,10 @@ func cmdCheck(args []string) error {
 // onlyPages maps the files named on the command line to layer-relative pages of l.
 func onlyPages(l store.Layer, files []string) []string {
 	var out []string
+	lDir := resolveSymlinks(l.Dir)
 	for _, f := range files {
-		abs, _ := filepath.Abs(f)
-		if rel, err := filepath.Rel(l.Dir, abs); err == nil && !strings.HasPrefix(rel, "..") && fileExists(abs) {
+		abs := resolveSymlinks(f)
+		if rel, err := filepath.Rel(lDir, abs); err == nil && !strings.HasPrefix(rel, "..") && fileExists(abs) {
 			out = append(out, filepath.ToSlash(rel))
 		} else if fileExists(filepath.Join(l.Dir, filepath.FromSlash(f))) {
 			out = append(out, filepath.ToSlash(f))
